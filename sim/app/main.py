@@ -100,6 +100,18 @@ class Chaos(Base):
     delay_ms: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class TargetedRule(Base):
+    """Одноразовый сбой, привязанный к конкретному заказу (выбор «для жюри» в клиенте)."""
+    __tablename__ = "sim_targeted"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    order_ref: Mapped[str] = mapped_column(String, index=True)
+    supplier: Mapped[str] = mapped_column(String)
+    op: Mapped[str] = mapped_column(String)
+    mode: Mapped[str] = mapped_column(String)
+    remaining: Mapped[int] = mapped_column(Integer, default=1)
+
+
 SUPPLIERS = ["airline", "hotel", "transfer", "insurance", "bank"]
 SUPPLIER_NAMES = {
     "airline": "Авиакомпания",
@@ -156,9 +168,19 @@ def _startup() -> None:
 
 # ---------------------------------------------------------------- хаос
 
-def take_mode(supplier: str, op: str) -> tuple[str, int]:
-    """Определить, как поставщик поведёт себя на этом вызове (и уменьшить счётчик)."""
+def take_mode(supplier: str, op: str, order_ref: str | None = None) -> tuple[str, int]:
+    """Определить, как поставщик поведёт себя на этом вызове (и уменьшить счётчик).
+    Сначала — сбой, привязанный к этому заказу, потом — общие правила панели хаоса."""
     with Session.begin() as s:
+        if order_ref:
+            t = s.execute(
+                select(TargetedRule).where(TargetedRule.order_ref == order_ref, TargetedRule.supplier == supplier,
+                                           TargetedRule.op == op, TargetedRule.remaining > 0)
+                .order_by(TargetedRule.id).limit(1).with_for_update()
+            ).scalar_one_or_none()
+            if t is not None:
+                t.remaining -= 1
+                return t.mode, 0
         c = s.execute(
             select(Chaos).where(Chaos.supplier == supplier, Chaos.op == op).with_for_update()
         ).scalar_one_or_none()
@@ -249,7 +271,7 @@ def _late_create(supplier: str, key: str, body: dict) -> None:
 def book(supplier: str, body: dict = Body(...), idempotency_key: str = Header(...)):
     check_supplier(supplier)
     order_ref = body.get("order_ref")
-    mode, delay = take_mode(supplier, "book")
+    mode, delay = take_mode(supplier, "book", order_ref)
 
     if mode == "ERROR_5XX":
         log_req(supplier, "book", mode, 503, key=idempotency_key, order_ref=order_ref, note="503, запрос не обработан")
@@ -325,12 +347,13 @@ class CancelBody(BaseModel):
     booking_key: str
     charge: int = 0
     reason: str = ""
+    order_ref: str | None = None
 
 
 @app.post("/{supplier}/bookings/cancel")
 def cancel(supplier: str, body: CancelBody, idempotency_key: str = Header(...)):
     check_supplier(supplier)
-    mode, delay = take_mode(supplier, "cancel")
+    mode, delay = take_mode(supplier, "cancel", body.order_ref)
     if mode == "ERROR_5XX":
         log_req(supplier, "cancel", mode, 503, key=idempotency_key, note="отмена: 503")
         return JSONResponse({"error": "Service Unavailable"}, status_code=503)
@@ -433,8 +456,8 @@ def catalog_cities():
 
 @app.get("/hotel/alternatives")
 def hotel_alternatives(city: str, date_from: str, date_to: str, travelers: int = 1,
-                       exclude: str = "", max_price: int | None = None):
-    mode, _ = take_mode("hotel", "alternatives")
+                       exclude: str = "", max_price: int | None = None, order_ref: str | None = None):
+    mode, _ = take_mode("hotel", "alternatives", order_ref)
     if mode == "NO_ALTERNATIVES":
         log_req("hotel", "alternatives", mode, 200, note="вариантов замены нет")
         return []
@@ -579,6 +602,22 @@ def ledger(order_ref: str | None = None, limit: int = 300):
         }
 
 
+class TargetedIn(BaseModel):
+    order_ref: str
+    rules: list[dict]
+
+
+@app.post("/sim/targeted")
+def add_targeted(body: TargetedIn):
+    """Сбои для одного заказа: [{supplier, op, mode, remaining}]. Сработают только на нём."""
+    with Session.begin() as s:
+        for r in body.rules:
+            check_supplier(r["supplier"])
+            s.add(TargetedRule(order_ref=body.order_ref, supplier=r["supplier"], op=r["op"], mode=r["mode"],
+                               remaining=int(r.get("remaining", 1))))
+    return {"ok": True}
+
+
 class RefsIn(BaseModel):
     order_refs: list[str]
 
@@ -605,6 +644,7 @@ def reset():
     with Session.begin() as s:
         s.execute(delete(Booking))
         s.execute(delete(Req))
+        s.execute(delete(TargetedRule))
     apply_preset("normal")
     return {"ok": True}
 

@@ -66,7 +66,6 @@ const hold1st = computed({
   set: (v) => { d.strategy = v ? 'HOLD_THEN_CONFIRM' : 'SEQUENTIAL'; store.save() },
 })
 const scenarioOpen = ref(false)
-const sentKeys = new Set<string>(JSON.parse(sessionStorage.getItem('t-trips:sent-keys') || '[]') as string[])
 const scenarioTitle = computed(() => scenarios.value.find((s) => s.code === d.scenario)?.title ?? 'Без сбоев')
 
 async function pay() {
@@ -79,13 +78,10 @@ async function pay() {
   }
   paying.value = true
   try {
-    const key = checkoutKey(d, body)
-    const firstTry = !sentKeys.has(key)
-    if (firstTry && d.scenario !== 'happy') await api.inject(d.scenario)
-    sentKeys.add(key)
-    const r = await api.createOrder(body, key)
+    // Сбой «для жюри» уходит вместе с заказом и привязывается к нему на сервере.
+    // Повторное нажатие с тем же ключом вернёт тот же заказ и второй раз сбой не вбросит.
+    const r = await api.createOrder(body, checkoutKey(d, body), d.scenario)
     if (r.replayed) toasts.info('Этот заказ уже оформлен', 'Повторная оплата не создала второй заказ — сработал ключ идемпотентности')
-    sessionStorage.setItem('t-trips:sent-keys', JSON.stringify([...sentKeys]))
     rememberTrip(r.order_id)
     d.scenario = 'happy'
     store.save()
@@ -177,7 +173,7 @@ async function pay() {
 
     <Sheet v-model="scenarioOpen">
       <div class="text-[20px] font-bold text-[#333]">Что сломать у партнёра?</div>
-      <div class="mt-1 text-[14px] text-[#9299A2]">Сбой сработает один раз, на этом заказе. Клиент в жизни этого не выбирает — это пульт для демонстрации.</div>
+      <div class="mt-1 text-[14px] text-[#9299A2]">Сбой привяжется к этому заказу и сработает только на нём. Клиент в жизни этого не выбирает — это пульт для демонстрации. Что именно произойдёт внутри, покажем на экране оформления.</div>
       <div class="mt-3 space-y-2">
         <button
           v-for="s in scenarios" :key="s.code"

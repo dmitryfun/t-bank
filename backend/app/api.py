@@ -192,7 +192,7 @@ def _replay(order_id, h: str) -> dict:
         return {"order_id": str(o.id), "status": o.status, "replayed": True}
 
 
-def create_order_core(body: OrderIn, key: str) -> tuple[dict, bool]:
+def create_order_core(body: OrderIn, key: str, scenario: str | None = None) -> tuple[dict, bool]:
     if not key or len(key) > 200:
         raise HTTPException(400, "Нужен заголовок Idempotency-Key")
     h = request_hash(body)
@@ -224,6 +224,7 @@ def create_order_core(body: OrderIn, key: str) -> tuple[dict, bool]:
     names = {c: n for c, n in ((c["code"], c["name"]) for c in suppliers.cities())}
 
     oid = uuid.uuid4()
+    sc = _attach_scenario(oid, scenario) if scenario else None
     try:
         with SessionLocal.begin() as s:
             o = Order(
@@ -255,6 +256,9 @@ def create_order_core(body: OrderIn, key: str) -> tuple[dict, bool]:
             log(s, o.id, "ORDER_CREATED",
                 f"Заказ создан: {o.trip['from_name']} → {o.trip['to_name']}, {len(items)} компонента, "
                 f"{fsm.rub(total)}. Режим: {mode}. Idempotency-Key …{key[-12:]}", level="info")
+            if sc:
+                log(s, o.id, "SCENARIO_ATTACHED", f"🧪 Для жюри: на этом заказе сработает сбой «{sc['title']}»",
+                    level="info", payload={"scenario": sc["code"]})
     except IntegrityError:
         # Гонка двух одновременных запросов с одним ключом: второй читает созданный первым заказ.
         with SessionLocal() as s:
@@ -264,8 +268,12 @@ def create_order_core(body: OrderIn, key: str) -> tuple[dict, bool]:
 
 
 @app.post("/api/orders", status_code=202)
-def create_order(body: OrderIn, response: Response, idempotency_key: str = Header(..., alias="Idempotency-Key")):
-    data, replayed = create_order_core(body, idempotency_key)
+def create_order(body: OrderIn, response: Response, idempotency_key: str = Header(..., alias="Idempotency-Key"),
+                 x_demo_scenario: str | None = Header(None)):
+    scenario = x_demo_scenario if x_demo_scenario and x_demo_scenario != "happy" else None
+    if scenario and scenario not in CLIENT_SCENARIOS:
+        raise HTTPException(422, "Нет такого сценария")
+    data, replayed = create_order_core(body, idempotency_key, scenario)
     if replayed:
         response.status_code = 200
         response.headers["Idempotent-Replayed"] = "true"
@@ -812,6 +820,19 @@ class InjectIn(BaseModel):
 @app.get("/api/demo/scenarios")
 def client_scenarios():
     return [{"code": c, "title": SCENARIO_BY_CODE[c]["title"]} for c in CLIENT_SCENARIOS]
+
+
+def _attach_scenario(order_id: uuid.UUID, code: str) -> dict:
+    """Сбой «для жюри» привязывается к id заказа ещё до его создания: сработает только на нём,
+    даже если в это же время заказы оформляют другие люди или работает автопилот."""
+    sc = SCENARIO_BY_CODE[code]
+    rules = [{"supplier": sup, "op": op, "mode": mode, "remaining": n} for sup, op, mode, n in sc.get("rules", [])]
+    if rules:
+        suppliers.add_targeted(str(order_id), rules)
+    if sc.get("crash"):
+        with SessionLocal.begin() as s:
+            s.merge(DemoFlag(key="crash_at", value=f"HOTEL:{order_id}"))
+    return sc
 
 
 @app.post("/api/demo/inject")

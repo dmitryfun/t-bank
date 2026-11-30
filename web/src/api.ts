@@ -236,8 +236,8 @@ export const api = {
   cities: () => get<City[]>('/api/catalog/cities'),
   search: (t: Trip) => get<SearchResult>(`/api/catalog/search?${qs({ from: t.from, to: t.to, date_from: t.date_from, date_to: t.date_to, travelers: t.travelers })}`),
 
-  createOrder: (body: CreateOrderBody, key: string) =>
-    raw<CreateOrderResp>('POST', '/api/orders', body, { 'Idempotency-Key': key }).then((r) => r.data),
+  createOrder: (body: CreateOrderBody, key: string, scenario?: string) =>
+    raw<CreateOrderResp>('POST', '/api/orders', body, { 'Idempotency-Key': key, ...(scenario && scenario !== 'happy' ? { 'X-Demo-Scenario': scenario } : {}) }).then((r) => r.data),
   orders: (limit = 30) => get<Order[]>(`/api/orders?${qs({ limit })}`),
   order: (id: string) => get<Order>(`/api/orders/${encodeURIComponent(id)}`),
   orderEvents: (id: string, after = 0) => get<OrderEvent[]>(`/api/orders/${encodeURIComponent(id)}/events?${qs({ after })}`),

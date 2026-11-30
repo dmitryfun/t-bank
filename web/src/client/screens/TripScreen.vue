@@ -11,9 +11,10 @@ import Screen from '../ui/Screen.vue'
 import NavBar from '../ui/NavBar.vue'
 import Sheet from '../ui/Sheet.vue'
 import StepDot from '../ui/StepDot.vue'
+import JuryPanel from '../ui/JuryPanel.vue'
 import TbIcon from '../ui/TbIcon.vue'
 import { useCountUp } from '../ui/countUp'
-import { api, type Order, type Step } from '../../api'
+import { api, type Order, type OrderEvent, type Step } from '../../api'
 import { money, parseDate, timeShort } from '../../utils/format'
 import { throttle, useLive } from '../../utils/live'
 import { useToasts } from '../../stores/toast'
@@ -33,9 +34,17 @@ async function load() {
   }
 }
 const refresh = throttle(load, 200)
-useLive({ order: () => props.id, onEvent: refresh, onOpen: load })
-const safety = window.setInterval(load, 4000)
-onMounted(load)
+const events = ref<OrderEvent[]>([])
+async function loadEvents() {
+  try { events.value = await api.orderEvents(props.id) } catch { /* журнал подтянется при следующем событии */ }
+}
+function onEvent(e: OrderEvent) {
+  if (!events.value.some((x) => x.id === e.id)) events.value = [...events.value, e]
+  refresh()
+}
+useLive({ order: () => props.id, onEvent, onOpen: () => { load(); loadEvents() } })
+const safety = window.setInterval(() => { load(); loadEvents() }, 4000)
+onMounted(() => { load(); loadEvents() })
 onBeforeUnmount(() => window.clearInterval(safety))
 
 const status = computed(() => order.value?.status)
@@ -245,6 +254,8 @@ const working = computed(() => status.value === 'PROCESSING' || status.value ===
         <Lock :size="20" class="shrink-0" /> {{ paymentReleased ? 'Деньги в безопасности: блокировка на карте уже снята, ничего не списано' : 'Деньги в безопасности: сумма заблокирована, а не списана' }}
       </div>
     </div>
+
+    <JuryPanel v-if="order" :order-id="order.id" :events="events" :created-at="order.created_at" />
 
     <template #bottom>
       <div v-if="order" class="px-4 pt-2 pb-4 bg-white space-y-2">

@@ -79,16 +79,16 @@ def lookup(step_type: str, idem_key: str, target_ref: str | None) -> Result:
     return Result("ERROR", error=res.error)
 
 
-def cancel(step_type: str, booking_key: str, cancel_key: str, charge: int = 0) -> Result:
+def cancel(step_type: str, booking_key: str, cancel_key: str, charge: int = 0, order_ref: str | None = None) -> Result:
     sup = SUPPLIER[step_type]
     return _classify(lambda: _client.post(
-        f"/{sup}/bookings/cancel", json={"booking_key": booking_key, "charge": charge},
+        f"/{sup}/bookings/cancel", json={"booking_key": booking_key, "charge": charge, "order_ref": order_ref},
         headers={"Idempotency-Key": cancel_key}))
 
 
-def alternatives(order_trip: dict, exclude: str, max_price: int) -> list[dict]:
+def alternatives(order_trip: dict, exclude: str, max_price: int, order_ref: str | None = None) -> list[dict]:
     try:
-        r = _client.get("/hotel/alternatives", params={
+        r = _client.get("/hotel/alternatives", params={"order_ref": order_ref,
             "city": order_trip["to"], "date_from": order_trip["date_from"], "date_to": order_trip["date_to"],
             "travelers": order_trip.get("travelers", 1), "exclude": exclude, "max_price": max_price,
         })
@@ -105,6 +105,10 @@ def find_by_order(supplier: str, order_ref: str) -> list[dict]:
         return r.json()
     except (httpx.HTTPError, ValueError):
         return []
+
+
+def add_targeted(order_ref: str, rules: list[dict]) -> None:
+    _client.post("/sim/targeted", json={"order_ref": order_ref, "rules": rules}, timeout=10).raise_for_status()
 
 
 def active_bookings(order_refs: list[str]) -> list[dict]:

@@ -99,7 +99,8 @@ def maybe_crash(order_id, step_id, step_type: str) -> None:
     crash = False
     with SessionLocal.begin() as s:
         flag = s.get(DemoFlag, "crash_at", with_for_update=True)
-        if flag and flag.value == step_type:
+        # «HOTEL» — упасть на любом заказе; «HOTEL:<id заказа>» — только на этом (выбор «для жюри»)
+        if flag and flag.value in (step_type, f"{step_type}:{order_id}"):
             s.delete(flag)
             st = s.get(Step, step_id)
             log(s, order_id, "WORKER_CRASHED",
@@ -177,7 +178,7 @@ def send(step_id, from_status: str) -> None:
     res = suppliers.execute(snap["type"], snap["key"], snap["body"], snap["target"])
     alts = None
     if res.kind == "REJECT" and snap["type"] == "HOTEL" and snap["revision"] == 0 and snap["policy"] != "NONE":
-        alts = suppliers.alternatives(snap["trip"], snap["offer_id"] or "", snap["max_price"])
+        alts = suppliers.alternatives(snap["trip"], snap["offer_id"] or "", snap["max_price"], str(snap["order_id"]))
     maybe_crash(snap["order_id"], step_id, snap["type"])
     finish(step_id, res, alts)
 
@@ -323,9 +324,10 @@ def run_compensation(step_id) -> None:
         log(s, order.id, "COMPENSATION_REQUESTED",
             f"↩ {label}: {what} у поставщика (попытка {step.comp_attempts}, ключ {short(step.cancel_idem_key)})",
             step=step)
-        snap = dict(type=step.type, bkey=step.book_idem_key, ckey=step.cancel_idem_key, charge=charge)
+        snap = dict(type=step.type, bkey=step.book_idem_key, ckey=step.cancel_idem_key, charge=charge,
+                    order_ref=str(order.id))
 
-    res = suppliers.cancel(snap["type"], snap["bkey"], snap["ckey"], snap["charge"])
+    res = suppliers.cancel(snap["type"], snap["bkey"], snap["ckey"], snap["charge"], snap["order_ref"])
 
     with SessionLocal.begin() as s:
         order, step = locked(s, step_id)
@@ -445,7 +447,7 @@ def reconcile() -> None:
         res = suppliers.cancel(stype, b["idempotency_key"], f"reconcile:{b['booking_id']}")
         with SessionLocal.begin() as s:
             log(s, uuid.UUID(b["order_ref"]), "RECONCILED",
-                f"🧹 Сверка: у поставщика найдена бронь-сирота {b['booking_id']} (запоздалое подтверждение) — "
+                f"🧹 Сверка: у поставщика осталась активная бронь {b['booking_id']} отменённого заказа — "
                 + ("отменена" if res.kind == "OK" else f"отменить не удалось: {res.error}"),
                 level="warning" if res.kind == "OK" else "error")
 
