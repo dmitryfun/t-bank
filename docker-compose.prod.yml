@@ -1,0 +1,28 @@
+# Публичный стенд: запуск поверх основного файла.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d --build
+# Наружу не публикуется ни один порт: в интернет смотрит только Caddy сервера,
+# который ходит в контейнер web по общей docker-сети.
+services:
+  db:
+    ports: !reset []
+    restart: always
+  sim:
+    ports: !reset []
+    restart: always
+  api:
+    ports: !reset []
+    restart: always
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?задайте ADMIN_TOKEN в .env}
+  web:
+    ports: !reset []
+    restart: always
+    networks:
+      default: {}
+      edge:
+        aliases: [t-trips-web]
+
+networks:
+  edge:
+    name: remnawave-network
+    external: true

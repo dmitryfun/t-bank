@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / сборка фронта
+web/node_modules/
+web/dist/
+
+# Локальные логи и секреты
+logs/
+.env
+*.local
+.DS_Store
