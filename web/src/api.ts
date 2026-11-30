@@ -1,3 +1,4 @@
+import { ADMIN_KEY } from './stores/admin'
 // Типизированный клиент API оркестратора (/api) и имитатора поставщиков (/sim)
 
 export type Tone = 'progress' | 'success' | 'warning' | 'danger' | 'neutral'
@@ -182,7 +183,6 @@ function detailToText(detail: unknown): string {
   try { return JSON.stringify(detail) } catch { return String(detail) }
 }
 
-const ADMIN_KEY = 't-trips:admin-token'
 function adminHeader(): Record<string, string> {
   const t = localStorage.getItem(ADMIN_KEY)
   return t ? { 'X-Admin-Token': t } : {}
@@ -270,8 +270,8 @@ export const sim = {
   meta: () => get<SimMeta>('/sim/meta'),
   chaos: () => get<ChaosRule[]>('/sim/chaos'),
   setRule: (supplier: string, op: string, body: { mode: string; remaining: number | null; probability: number; delay_ms: number }) =>
-    put<unknown>(`/sim/chaos/${encodeURIComponent(supplier)}/${encodeURIComponent(op)}`, body),
-  preset: (code: string) => post<unknown>(`/sim/chaos/preset/${encodeURIComponent(code)}`),
+    put<unknown>(`/api/admin/sim/chaos/${encodeURIComponent(supplier)}/${encodeURIComponent(op)}`, body),
+  preset: (code: string) => post<unknown>(`/api/admin/sim/preset/${encodeURIComponent(code)}`),
   ledger: (orderRef?: string) => get<Ledger>(`/sim/ledger${orderRef ? `?${qs({ order_ref: orderRef })}` : ''}`),
 }
 

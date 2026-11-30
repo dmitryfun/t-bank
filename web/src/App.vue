@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import AppHeader from './components/AppHeader.vue'
 import ToastHost from './components/ToastHost.vue'
+import { useAdmin } from './stores/admin'
+
+useAdmin().check()
 
 const route = useRoute()
 const bare = computed(() => Boolean(route.meta.bare))

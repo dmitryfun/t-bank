@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useAdmin } from '../stores/admin'
+import AdminLock from '../components/AdminLock.vue'
+
+const admin = useAdmin()
 import { ref } from 'vue'
 import { Headset, RotateCcw, CheckCheck, ExternalLink, PartyPopper, LoaderCircle, CircleAlert } from 'lucide-vue-next'
 import { api, type Order } from '../api'
@@ -60,7 +64,8 @@ async function act(stepId: string | number, kind: 'retry' | 'resolve') {
               <div class="text-xs text-muted">{{ s.title }} · {{ s.supplier }}<span v-if="s.supplier_ref" class="font-mono"> · № {{ s.supplier_ref }}</span> · {{ money(s.price) }}</div>
               <div class="text-xs text-red-600 mt-0.5">попыток отмены {{ s.comp_attempts }}<span v-if="s.last_error"> · {{ s.last_error }}</span></div>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <AdminLock v-if="!admin.admin" text="Действия оператора — после входа" />
+            <div v-else class="flex flex-wrap gap-2">
               <button class="btn btn-sm btn-dark" :disabled="busy === s.id" @click="act(s.id, 'retry')">
                 <LoaderCircle v-if="busy === s.id" :size="14" class="animate-spin" /><RotateCcw v-else :size="14" /> Повторить отмену
               </button>

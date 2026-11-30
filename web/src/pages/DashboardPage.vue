@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAdmin } from '../stores/admin'
+import AdminLock from '../components/AdminLock.vue'
 import { computed, reactive, ref } from 'vue'
 import { ShieldCheck, ShieldAlert, Copy, Unlink, Search, RefreshCw, Timer, Play, LoaderCircle, LayoutDashboard, ExternalLink } from 'lucide-vue-next'
 import { api, type ChaosRun, type Order, type Stats } from '../api'
@@ -12,6 +14,7 @@ const toasts = useToasts()
 const stats = ref<Stats | null>(null)
 const orders = ref<Order[]>([])
 const run = ref<ChaosRun | null>(null)
+const admin = useAdmin()
 const form = reactive({ n: 30, probability: 0.3, crash_every_s: 20 })
 const starting = ref(false)
 
@@ -95,7 +98,8 @@ async function startRun() {
       <section class="dark-panel p-5">
         <h2 class="text-lg font-bold">Хаос-прогон</h2>
         <p class="text-xs text-zinc-400">Создаём пачку заказов при случайных сбоях поставщиков и периодическом падении воркера — потом смотрим на инварианты.</p>
-        <form class="mt-4 grid grid-cols-3 gap-2" @submit.prevent="startRun">
+        <div v-if="!admin.admin" class="mt-4"><AdminLock dark text="Запуск прогона — после входа" /></div>
+        <form v-else class="mt-4 grid grid-cols-3 gap-2" @submit.prevent="startRun">
           <label class="text-xs text-zinc-400">Заказов<input v-model.number="form.n" type="number" min="1" max="500" class="mt-1 w-full h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-white outline-none tnum" /></label>
           <label class="text-xs text-zinc-400">Вероятность сбоя<input v-model.number="form.probability" type="number" min="0" max="1" step="0.05" class="mt-1 w-full h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-white outline-none tnum" /></label>
           <label class="text-xs text-zinc-400">Падать каждые, с<input v-model.number="form.crash_every_s" type="number" min="0" class="mt-1 w-full h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-white outline-none tnum" /></label>

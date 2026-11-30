@@ -5,6 +5,10 @@ import { Plus, LayoutDashboard, Headset, FlaskConical, Activity, Smartphone } fr
 import Logo from './Logo.vue'
 import WorkerIndicator from './WorkerIndicator.vue'
 import { useDemo } from '../stores/demo'
+import { useAdmin } from '../stores/admin'
+import { Lock, LockOpen } from 'lucide-vue-next'
+
+const admin = useAdmin()
 
 const demo = useDemo()
 const { enabled } = storeToRefs(demo)
@@ -35,6 +39,16 @@ const links = computed(() => [
         </RouterLink>
       </nav>
       <div class="ml-auto flex items-center gap-3 shrink-0">
+        <button
+          v-if="admin.required"
+          class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-medium cursor-pointer transition"
+          :class="admin.admin ? 'bg-ty text-ink' : 'bg-bg text-ink-2 hover:bg-line'"
+          :title="admin.admin ? 'Выйти из режима администратора' : 'Вход администратора стенда'"
+          @click="admin.admin ? admin.logout() : admin.login()"
+        >
+          <component :is="admin.admin ? LockOpen : Lock" :size="15" />
+          <span class="hidden md:inline">{{ admin.admin ? 'Админ' : 'Вход' }}</span>
+        </button>
         <div class="hidden lg:block"><WorkerIndicator /></div>
         <button
           class="inline-flex items-center gap-2 h-9 pl-3 pr-1.5 rounded-xl text-sm font-medium cursor-pointer transition"

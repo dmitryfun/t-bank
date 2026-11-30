@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAdmin } from '../stores/admin'
+import AdminLock from '../components/AdminLock.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { FlaskConical, Zap, RotateCcw, LoaderCircle, Bomb, Check, ScrollText } from 'lucide-vue-next'
 import { api, sim, type ChaosRule, type OrderEvent, type SimMeta } from '../api'
@@ -13,6 +15,7 @@ const toasts = useToasts()
 const meta = ref<SimMeta | null>(null)
 const lastPreset = ref<string | null>(localStorage.getItem('t-trips:last-preset'))
 const busyPreset = ref<string | null>(null)
+const admin = useAdmin()
 const loadError = ref(false)
 
 interface Cell { mode: string; remaining: string; probability: number; delay_ms: number; dirty: boolean; saving: boolean; saved: boolean }
@@ -121,11 +124,13 @@ usePoll(async () => {
         <h1 class="text-3xl font-extrabold tracking-tight flex items-center gap-3"><FlaskConical :size="28" /> Панель хаоса</h1>
         <p class="text-muted mt-1">Инструмент QA: ломаем поставщиков и оркестратор, смотрим, как сага выживает.</p>
       </div>
-      <button class="btn btn-ghost !bg-white border border-line" :disabled="resetting" @click="resetDemo">
+      <AdminLock v-if="!admin.admin" text="Менять сбои и сбрасывать — после входа" />
+      <button v-else class="btn btn-ghost !bg-white border border-line" :disabled="resetting" @click="resetDemo">
         <LoaderCircle v-if="resetting" :size="16" class="animate-spin" /><RotateCcw v-else :size="16" /> Сбросить демо
       </button>
     </div>
 
+    <fieldset :disabled="!admin.admin" class="min-w-0 space-y-6" :class="!admin.admin && 'opacity-70'">
     <!-- Presets -->
     <section>
       <h2 class="text-sm font-semibold uppercase tracking-wider text-muted mb-2">Сценарии в одну кнопку</h2>
@@ -211,5 +216,6 @@ usePoll(async () => {
         <EventLog :events="events" height="300px" show-order />
       </div>
     </section>
+    </fieldset>
   </div>
 </template>

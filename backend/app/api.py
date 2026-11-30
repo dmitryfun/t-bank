@@ -16,6 +16,7 @@ import uuid
 from collections import Counter, defaultdict
 from typing import Literal
 
+import hmac
 import os
 
 import httpx
@@ -49,8 +50,11 @@ ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "").strip()
 
 
 def require_admin(x_admin_token: str | None = Header(None)) -> None:
-    if ADMIN_TOKEN and (x_admin_token or "").strip() != ADMIN_TOKEN:
-        raise HTTPException(403, "Нужен токен администратора стенда")
+    if ADMIN_TOKEN and not hmac.compare_digest((x_admin_token or "").strip().encode(), ADMIN_TOKEN.encode()):
+        raise HTTPException(403, "Нужен вход администратора стенда")
+
+
+ADMIN = [Depends(require_admin)]
 
 @app.on_event("startup")
 def _startup() -> None:
@@ -366,7 +370,7 @@ def _ops_step(step_id: str):
     return s, o, st, steps
 
 
-@app.post("/api/ops/steps/{step_id}/retry-cancel")
+@app.post("/api/ops/steps/{step_id}/retry-cancel", dependencies=ADMIN)
 def ops_retry(step_id: str):
     s, o, st, _ = _ops_step(step_id)
     with s:
@@ -380,7 +384,7 @@ def ops_retry(step_id: str):
     return {"ok": True}
 
 
-@app.post("/api/ops/steps/{step_id}/mark-resolved")
+@app.post("/api/ops/steps/{step_id}/mark-resolved", dependencies=ADMIN)
 def ops_resolved(step_id: str):
     s, o, st, steps = _ops_step(step_id)
     with s:
@@ -415,7 +419,7 @@ def get_crash():
         return {"step_type": f.value if f else None}
 
 
-@app.post("/api/demo/crash")
+@app.post("/api/demo/crash", dependencies=ADMIN)
 def set_crash(body: CrashIn):
     with SessionLocal.begin() as s:
         s.merge(DemoFlag(key="crash_at", value=body.step_type))
@@ -424,14 +428,14 @@ def set_crash(body: CrashIn):
     return {"step_type": body.step_type}
 
 
-@app.delete("/api/demo/crash")
+@app.delete("/api/demo/crash", dependencies=ADMIN)
 def clear_crash():
     with SessionLocal.begin() as s:
         s.execute(delete(DemoFlag).where(DemoFlag.key == "crash_at"))
     return {"step_type": None}
 
 
-@app.post("/api/demo/reset", dependencies=[Depends(require_admin)])
+@app.post("/api/demo/reset", dependencies=ADMIN)
 def reset():
     if CHAOS_STATE.get("running"):
         raise HTTPException(409, "Идёт хаос-прогон")
@@ -584,7 +588,7 @@ def _chaos_run(n: int, p: float, crash_every: int) -> None:
         CHAOS_STATE["finished_at"] = utcnow().isoformat()
 
 
-@app.post("/api/demo/chaos-run", dependencies=[Depends(require_admin)])
+@app.post("/api/demo/chaos-run", dependencies=ADMIN)
 def start_chaos(body: ChaosRunIn):
     if CHAOS_STATE.get("running"):
         raise HTTPException(409, "Хаос-прогон уже идёт")
@@ -734,7 +738,7 @@ def autopilot_state():
     return {**AUTOPILOT, "scenarios": [{"code": x["code"], "title": x["title"]} for x in SCENARIOS]}
 
 
-@app.post("/api/demo/autopilot")
+@app.post("/api/demo/autopilot", dependencies=ADMIN)
 def autopilot_set(body: AutopilotIn):
     if body.only and body.only not in SCENARIO_BY_CODE:
         raise HTTPException(422, "Нет такого сценария")
@@ -754,6 +758,42 @@ def autopilot_set(body: AutopilotIn):
             with SessionLocal.begin() as s:
                 log(s, None, "AUTOPILOT_OFF", "🤖 Автопилот остановлен", level="info")
     return autopilot_state()
+
+
+# ------------------------------------------------------------------ вход администратора и панель хаоса через API
+#
+# На публичном стенде смотреть можно всё (монитор, журналы, панель инженера), а управлять —
+# только после входа: автопилот, хаос, «уронить воркер», сброс, действия оператора.
+
+@app.get("/api/admin/status")
+def admin_status(x_admin_token: str | None = Header(None)):
+    if not ADMIN_TOKEN:
+        return {"required": False, "admin": True}
+    ok = hmac.compare_digest((x_admin_token or "").strip().encode(), ADMIN_TOKEN.encode())
+    return {"required": True, "admin": ok}
+
+
+class SimRuleIn(BaseModel):
+    mode: str
+    remaining: int | None = None
+    probability: float = 1.0
+    delay_ms: int = 0
+
+
+@app.put("/api/admin/sim/chaos/{supplier}/{op}", dependencies=ADMIN)
+def admin_sim_rule(supplier: str, op: str, body: SimRuleIn):
+    r = httpx.put(f"{SIM_URL}/sim/chaos/{supplier}/{op}", json=body.model_dump(), timeout=10)
+    if r.status_code >= 400:
+        raise HTTPException(r.status_code, r.text)
+    return r.json()
+
+
+@app.post("/api/admin/sim/preset/{code}", dependencies=ADMIN)
+def admin_sim_preset(code: str):
+    r = httpx.post(f"{SIM_URL}/sim/chaos/preset/{code}", timeout=10)
+    if r.status_code >= 400:
+        raise HTTPException(r.status_code, r.text)
+    return r.json()
 
 
 # ------------------------------------------------------------------ «сломать следующий заказ» (для клиентского приложения)

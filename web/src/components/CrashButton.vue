@@ -6,6 +6,10 @@ import { api, type StepType } from '../api'
 import { useWorkers } from '../stores/workers'
 import { useToasts } from '../stores/toast'
 import { STEP_LABELS } from '../utils/format'
+import { useAdmin } from '../stores/admin'
+import AdminLock from './AdminLock.vue'
+
+const admin = useAdmin()
 
 defineProps<{ dark?: boolean }>()
 const toasts = useToasts()
@@ -32,7 +36,8 @@ async function disarm() {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2">
+  <AdminLock v-if="!admin.admin" :dark="dark" text="«Уронить воркер» — после входа" />
+  <div v-else class="flex flex-wrap items-center gap-2">
     <select
       v-model="choice"
       class="h-9 rounded-xl px-3 text-sm font-medium outline-none cursor-pointer"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAdmin } from '../stores/admin'
+import AdminLock from '../components/AdminLock.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Activity, Bot, Play, Square, ExternalLink, X, ShieldCheck, BadgeCheck, Hotel, Repeat, Undo2, CopyCheck,
@@ -15,6 +17,7 @@ const MAX = 400
 const events = ref<OrderEvent[]>([])
 const supplierReqs = ref<SupplierRequest[]>([])
 const summary = ref<LiveSummary | null>(null)
+const admin = useAdmin()
 const autopilot = ref<Autopilot | null>(null)
 const focus = ref<string | null>(null)
 const busy = ref(false)
@@ -261,7 +264,13 @@ const shownWorkers = computed(() => workersStore.workers.filter(
       </div>
 
       <div class="ml-auto flex items-center gap-2">
-        <div class="flex items-center rounded-xl border border-white/10 overflow-hidden h-9">
+        <template v-if="!admin.admin">
+          <span class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm border border-white/10" :class="autopilot?.running ? 'text-ty' : 'text-zinc-400'">
+            <Bot :size="16" /> Автопилот {{ autopilot?.running ? 'работает' : 'выключен' }}
+          </span>
+          <AdminLock dark text="Войти" />
+        </template>
+        <div v-else class="flex items-center rounded-xl border border-white/10 overflow-hidden h-9">
           <button class="flex items-center gap-2 px-3 h-full text-sm font-semibold transition cursor-pointer disabled:opacity-50"
                   :class="autopilot?.running ? 'bg-ty text-ink' : 'bg-white/5 hover:bg-white/10 text-zinc-100'"
                   :disabled="busy || !autopilot" @click="toggleAutopilot">
