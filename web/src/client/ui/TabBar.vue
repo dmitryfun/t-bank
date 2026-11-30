@@ -1,38 +1,42 @@
 <script setup lang="ts">
+// Таб-бар веб-версии Т-Банка: оригинальные иконки 28 pt, подпись 13 px, полупрозрачный фон с размытием.
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Circle, Diamond, MessageSquare, LayoutGrid } from 'lucide-vue-next'
+import TbIcon, { type TbIconName } from './TbIcon.vue'
 import { useToasts } from '../../stores/toast'
 
 const props = defineProps<{ active: 'home' | 'city' }>()
 const router = useRouter()
 const toasts = useToasts()
-const tabs = [
-  { id: 'home', label: 'Главная', to: '/' },
-  { id: 'pay', label: 'Платежи' },
-  { id: 'city', label: 'Город', to: '/city' },
-  { id: 'chat', label: 'Чат' },
-  { id: 'shop', label: 'Витрина' },
-] as const
+const tabs: { id: string; icon: TbIconName; label: string; to?: string; badge?: number }[] = [
+  { id: 'home', icon: 'home', label: 'Главная', to: '/' },
+  { id: 'pay', icon: 'payments', label: 'Платежи', badge: 1 },
+  { id: 'city', icon: 'city', label: 'Город', to: '/city' },
+  { id: 'chat', icon: 'chat', label: 'Чат' },
+  { id: 'shop', icon: 'shop', label: 'Витрина' },
+]
+const bounced = ref<string | null>(null)
 function go(t: (typeof tabs)[number]) {
-  if ('to' in t) router.push(t.to)
-  else toasts.info('Этот раздел вне прототипа', 'Сценарий кейса: Главная → Город → Путешествия')
+  bounced.value = null
+  requestAnimationFrame(() => (bounced.value = t.id))
+  if (t.to) router.push(t.to)
+  else toasts.info('Этот раздел вне прототипа', 'Путь кейса: Главная → Город → Путешествия')
 }
 </script>
 
 <template>
-  <nav class="shrink-0 h-[60px] bg-white border-t border-[#0010240F] grid grid-cols-5">
+  <nav class="shrink-0 h-[64px] bg-[rgba(246,247,248,.85)] backdrop-blur-xl grid grid-cols-5 relative z-10">
     <button
       v-for="t in tabs" :key="t.id"
-      class="flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+      class="flex flex-col items-center justify-center gap-[3px] cursor-pointer relative"
       :class="props.active === t.id ? 'text-[#428BF9]' : 'text-[#9299A2]'"
       @click="go(t)"
     >
-      <svg v-if="t.id === 'home'" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2.5 4 5.5v6.2c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.5l-8-3Z" fill="currentColor" /></svg>
-      <Circle v-else-if="t.id === 'pay'" :size="22" :stroke-width="3" />
-      <Diamond v-else-if="t.id === 'city'" :size="22" :stroke-width="2.6" :fill="props.active === 'city' ? 'currentColor' : 'none'" />
-      <MessageSquare v-else-if="t.id === 'chat'" :size="22" :stroke-width="2.4" />
-      <LayoutGrid v-else :size="22" :stroke-width="2.4" />
-      <span class="text-[10px] font-medium leading-3">{{ t.label }}</span>
+      <span class="relative" :class="bounced === t.id && 'bounce'">
+        <TbIcon :name="t.icon" :size="28" />
+        <span v-if="t.badge" class="absolute -top-1 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F52222] text-white text-[11px] font-bold grid place-items-center">{{ t.badge }}</span>
+      </span>
+      <span class="text-[11px] leading-[13px]">{{ t.label }}</span>
     </button>
   </nav>
 </template>

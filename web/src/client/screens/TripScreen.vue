@@ -10,6 +10,9 @@ import {
 import Screen from '../ui/Screen.vue'
 import NavBar from '../ui/NavBar.vue'
 import Sheet from '../ui/Sheet.vue'
+import StepDot from '../ui/StepDot.vue'
+import TbIcon from '../ui/TbIcon.vue'
+import { useCountUp } from '../ui/countUp'
 import { api, type Order, type Step } from '../../api'
 import { money, parseDate, timeShort } from '../../utils/format'
 import { throttle, useLive } from '../../utils/live'
@@ -130,6 +133,24 @@ const finalTitle = computed(() => {
     default: return ''
   }
 })
+function rowCls(s: Step) {
+  if (s.status === 'UNKNOWN') return 'warn-breathe'
+  if (['PENDING', 'IN_PROGRESS', 'COMPENSATING'].includes(s.status)) return 'breathe'
+  return ''
+}
+const shownCaptured = useCountUp(computed(() => order.value?.captured_amount ?? 0), 1100)
+const COLORS = ['#FFDD2D', '#428BF9', '#00B92D', '#FF7C13', '#F52222', '#8C5CF5']
+const confetti = Array.from({ length: 22 }, (_, i) => {
+  const a = (i / 22) * Math.PI * 2 + Math.random() * 0.3, r = 70 + Math.random() * 60
+  return {
+    i,
+    style: {
+      width: `${5 + Math.random() * 4}px`, height: `${8 + Math.random() * 6}px`, background: COLORS[i % COLORS.length],
+      '--dx': `${Math.cos(a) * r}px`, '--dy': `${Math.sin(a) * r + 30}px`, '--rot': `${Math.random() * 540 - 270}deg`,
+      animationDelay: `${0.15 + Math.random() * 0.15}s`, marginLeft: '-4px', marginTop: '-6px',
+    } as Record<string, string>,
+  }
+})
 const working = computed(() => status.value === 'PROCESSING' || status.value === 'AWAITING_CUSTOMER' || status.value === 'COMPENSATING')
 </script>
 
@@ -139,25 +160,25 @@ const working = computed(() => status.value === 'PROCESSING' || status.value ===
 
     <div v-if="notFound" class="px-4 pt-10 text-center text-[#9299A2]">Заказ не найден</div>
     <div v-else-if="!order" class="px-4 pt-2 space-y-3">
-      <div class="h-8 w-60 rounded-xl bg-[#00102408]" /><div class="h-72 rounded-3xl bg-[#00102408]" />
+      <div class="h-8 w-60 rounded-xl bg-[rgba(0,16,36,.03)]" /><div class="h-72 rounded-3xl bg-[rgba(0,16,36,.03)]" />
     </div>
 
     <!-- В процессе: оформление или откат -->
     <div v-else-if="working" class="px-4 pt-1 pb-6">
       <h1 class="text-[28px] font-bold text-[#333] leading-8">{{ status === 'COMPENSATING' ? 'Отменяем поездку' : 'Оформляем поездку' }}</h1>
       <div class="mt-3 flex gap-1.5">
-        <span v-for="(on, i) in segs" :key="i" class="h-1 flex-1 rounded-full transition-colors duration-500" :class="on ? 'bg-[#FFDD2D]' : 'bg-[#E1E3E4]'" />
+        <span v-for="(on, i) in segs" :key="i" class="h-1 flex-1 rounded-full bg-[#E1E3E4] overflow-hidden">
+          <span class="block h-full bg-[#FFDD2D] rounded-full transition-[width] duration-700 ease-out" :style="{ width: on ? '100%' : '0%' }" />
+        </span>
       </div>
       <div class="mt-2 text-[13px] text-[#9299A2]">
         <template v-if="status === 'COMPENSATING'">{{ order.failure_reason || 'Отменяем в обратном порядке' }}</template>
         <template v-else>Шаг {{ Math.min(progress.n + 1, progress.all) }} из {{ progress.all }} · можно закрыть приложение</template>
       </div>
 
-      <TransitionGroup tag="div" name="row" class="mt-4 rounded-3xl bg-white p-5 shadow-[0_6px_34px_rgba(0,0,0,.12)] space-y-4">
-        <div v-for="s in latest" :key="s.id" class="flex gap-3">
-          <div class="size-6 mt-0.5 shrink-0 rounded-full grid place-items-center" :class="[look(s).ring, look(s).fg]">
-            <component :is="look(s).icon" :size="look(s).spin ? 20 : 14" :stroke-width="3" :class="look(s).spin && 'animate-spin'" />
-          </div>
+      <TransitionGroup tag="div" name="row" class="mt-4 rounded-3xl bg-white p-4 shadow-[var(--tb-shadow-panel)] space-y-2">
+        <div v-for="s in latest" :key="s.id" class="flex gap-3 -mx-2 px-2 py-1 rounded-xl transition-colors" :class="rowCls(s)">
+          <StepDot :status="s.status" class="mt-0.5" />
           <div class="min-w-0">
             <div class="text-[16px] leading-5" :class="s.status === 'WAITING' ? 'text-[#9299A2]' : 'text-[#333] font-medium'">{{ stepTitle(s) }}</div>
             <div v-if="stepNote(s).text" class="text-[13px] leading-4 mt-0.5" :class="noteCls[stepNote(s).tone]">{{ stepNote(s).text }}</div>
@@ -167,32 +188,40 @@ const working = computed(() => status.value === 'PROCESSING' || status.value ===
     </div>
 
     <!-- Финал -->
-    <div v-else class="px-4 pt-2 pb-6 text-center">
-      <div
-        class="mx-auto size-20 rounded-full grid place-items-center animate-pop"
-        :class="status === 'CONFIRMED' ? 'bg-[#FFDD2D]' : status === 'CANCELLED' ? 'bg-[#00102408]' : 'bg-[#FFF2B8]'"
-      >
-        <Check v-if="status === 'CONFIRMED'" :size="36" class="text-[#333]" />
-        <RotateCcw v-else-if="status === 'CANCELLED'" :size="34" class="text-[#333]" />
-        <Hourglass v-else :size="34" class="text-[#EF8007]" />
+    <div v-else class="px-4 pt-10 pb-6 text-center">
+      <div class="relative mx-auto size-20">
+        <template v-if="status === 'CONFIRMED'">
+          <span class="ring absolute inset-0 rounded-full border-2 border-[#FFDD2D]" />
+          <span class="ring r2 absolute inset-0 rounded-full border-2 border-[#FFDD2D]" />
+          <span v-for="c in confetti" :key="c.i" class="confetti absolute left-1/2 top-1/2 rounded-[2px]" :style="c.style" />
+        </template>
+        <div
+          class="relative size-20 rounded-full grid place-items-center pop"
+          :class="status === 'CONFIRMED' ? 'bg-[#FFDD2D]' : status === 'CANCELLED' ? 'bg-[rgba(0,16,36,.06)]' : 'bg-[#FFF2B8]'"
+        >
+          <svg v-if="status === 'CONFIRMED'" width="38" height="38" viewBox="0 0 14 14" fill="none"><path class="draw" d="M3 7.4 5.8 10 11 4.2" stroke="#333" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <RotateCcw v-else-if="status === 'CANCELLED'" :size="34" class="text-[#333] spin-once" />
+          <Hourglass v-else :size="34" class="text-[#EF8007] tilt" />
+        </div>
       </div>
-      <h1 class="mt-5 text-[28px] leading-8 font-bold text-[#333]">{{ finalTitle }}</h1>
+      <h1 class="mt-5 text-[28px] leading-8 font-bold text-[#333] rise" style="animation-delay: .12s">{{ finalTitle }}</h1>
       <p class="mt-2 text-[15px] leading-5 text-[#9299A2]">
         <template v-if="status === 'CONFIRMED'">Билеты и ваучеры — в разделе «Поездки». Кэшбэк придёт после поездки</template>
         <template v-else-if="status === 'CANCELLED'">{{ order.failure_reason || 'Заказ отменён' }}</template>
         <template v-else>Обычно это занимает до 2 часов. Напишем в чат и пришлём пуш</template>
       </p>
 
-      <div class="mt-5 rounded-3xl bg-white p-4 shadow-[0_6px_34px_rgba(0,0,0,.12)] text-left space-y-3">
+      <div class="mt-5 rounded-3xl bg-white p-4 shadow-[var(--tb-shadow-panel)] text-left space-y-3 rise" style="animation-delay: .25s">
         <template v-if="status === 'REQUIRES_ATTENTION'">
           <div v-for="s in latest" :key="s.id" class="flex gap-3">
-            <div class="size-6 mt-0.5 shrink-0 rounded-full grid place-items-center" :class="[look(s).ring, look(s).fg]"><component :is="look(s).icon" :size="14" :stroke-width="3" /></div>
+            <StepDot :status="s.status" class="mt-0.5" />
             <div><div class="text-[15px] font-medium text-[#333]">{{ stepTitle(s) }}</div><div v-if="stepNote(s).text" class="text-[13px] leading-4" :class="noteCls[stepNote(s).tone]">{{ stepNote(s).text }}</div></div>
           </div>
         </template>
         <template v-else>
           <div v-for="s in bookings" :key="s.id" class="flex items-center gap-3">
-            <component :is="typeIcon[s.type]" :size="20" class="text-[#333] shrink-0" />
+            <TbIcon v-if="s.type === 'FLIGHT' || s.type === 'HOTEL'" :name="s.type === 'FLIGHT' ? 'plane' : 'hotel'" :size="22" class="text-[#333]" />
+            <component :is="typeIcon[s.type]" v-else :size="20" class="text-[#333] shrink-0" />
             <div class="flex-1 min-w-0 text-[15px] text-[#333] truncate">{{ s.type === 'FLIGHT' && status === 'CONFIRMED' ? 'Авиабилет выписан' : (s.title || s.label).replace(/\s*★+$/, '') }}</div>
             <div class="text-[13px] whitespace-nowrap flex items-center gap-1.5" :class="s.status === 'CONFIRMED' ? 'text-[#333]' : 'text-[#9299A2]'">
               <span class="size-2 rounded-full" :class="s.status === 'CONFIRMED' ? 'bg-[#00B92D]' : 'bg-[#C6CAD0]'" />
@@ -202,17 +231,17 @@ const working = computed(() => status.value === 'PROCESSING' || status.value ===
         </template>
       </div>
 
-      <div v-if="status === 'CONFIRMED'" class="mt-3 rounded-3xl bg-white p-4 shadow-[0_6px_34px_rgba(0,0,0,.12)] text-left space-y-2 text-[15px]">
+      <div v-if="status === 'CONFIRMED'" class="mt-3 rounded-3xl bg-white p-4 shadow-[var(--tb-shadow-panel)] text-left space-y-2 text-[15px] rise" style="animation-delay: .4s">
         <div class="flex justify-between text-[#9299A2]"><span>Заблокировали</span><span class="text-[#333] tnum">{{ money(order.hold_amount) }}</span></div>
-        <div class="flex justify-between items-baseline text-[#9299A2]"><span>Списали</span><span class="text-[22px] font-bold text-[#333] tnum">{{ money(order.captured_amount) }}</span></div>
+        <div class="flex justify-between items-baseline text-[#9299A2]"><span>Списали</span><span class="text-[22px] font-bold text-[#333] tnum">{{ money(shownCaptured) }}</span></div>
         <div class="flex justify-between text-[#9299A2]"><span>Вернули блокировку</span><span class="text-[#00B92D] tnum">{{ money(order.hold_amount - (order.captured_amount ?? 0)) }}</span></div>
       </div>
-      <div v-else-if="status === 'CANCELLED'" class="mt-3 rounded-3xl bg-white p-4 shadow-[0_6px_34px_rgba(0,0,0,.12)] text-left space-y-2 text-[15px]">
+      <div v-else-if="status === 'CANCELLED'" class="mt-3 rounded-3xl bg-white p-4 shadow-[var(--tb-shadow-panel)] text-left space-y-2 text-[15px] rise" style="animation-delay: .4s">
         <div class="flex justify-between text-[#9299A2]"><span>Блокировка {{ money(order.hold_amount) }}</span><span class="text-[#00B92D]">снята</span></div>
         <div class="flex justify-between items-baseline text-[#9299A2]"><span>Списано</span><span class="text-[22px] font-bold text-[#333] tnum">{{ money(penalty) }}</span></div>
         <div class="text-[13px] text-[#9299A2]">{{ penalty ? 'Штраф авиакомпании за выписанный билет' : 'Деньги не списывались — возврат не нужен' }}</div>
       </div>
-      <div v-else class="mt-3 rounded-2xl bg-[#00102408] p-4 text-left flex gap-3 text-[14px] text-[#333]">
+      <div v-else class="mt-3 rounded-2xl bg-[rgba(0,16,36,.03)] p-4 text-left flex gap-3 text-[14px] text-[#333]">
         <Lock :size="20" class="shrink-0" /> {{ paymentReleased ? 'Деньги в безопасности: блокировка на карте уже снята, ничего не списано' : 'Деньги в безопасности: сумма заблокирована, а не списана' }}
       </div>
     </div>
@@ -220,12 +249,12 @@ const working = computed(() => status.value === 'PROCESSING' || status.value ===
     <template #bottom>
       <div v-if="order" class="px-4 pt-2 pb-4 bg-white space-y-2">
         <template v-if="status === 'CONFIRMED'">
-          <button class="w-full h-14 rounded-2xl bg-[#FFDD2D] text-[17px] font-medium text-[#333] cursor-pointer" @click="router.push('/trips')">В Поездки</button>
-          <button class="w-full h-14 rounded-2xl bg-[#00102408] text-[17px] font-medium text-[#333] cursor-pointer" @click="router.push('/')">На главную</button>
+          <button class="tap w-full h-14 rounded-2xl bg-[#FFDD2D] text-[17px] font-medium text-[#333] cursor-pointer" @click="router.push('/trips')">В Поездки</button>
+          <button class="tap w-full h-14 rounded-2xl bg-[rgba(0,16,36,.03)] text-[17px] font-medium text-[#333] cursor-pointer" @click="router.push('/')">На главную</button>
         </template>
-        <button v-else-if="status === 'CANCELLED'" class="w-full h-14 rounded-2xl bg-[#FFDD2D] text-[17px] font-medium text-[#333] cursor-pointer" @click="router.push('/trip/new')">Подобрать другую поездку</button>
-        <button v-else-if="status === 'REQUIRES_ATTENTION'" class="w-full h-14 rounded-2xl bg-[#00102408] text-[17px] font-medium text-[#333] cursor-pointer" @click="toasts.info('Чат поддержки вне прототипа', 'Заказ уже в очереди оператора — см. «Панель инженера → Оператор»')">Написать в поддержку</button>
-        <button v-else class="w-full h-14 rounded-2xl bg-[#00102408] text-[17px] font-medium text-[#333] cursor-pointer disabled:opacity-40" :disabled="busy || status === 'COMPENSATING'" @click="cancel">Отменить заказ</button>
+        <button v-else-if="status === 'CANCELLED'" class="tap w-full h-14 rounded-2xl bg-[#FFDD2D] text-[17px] font-medium text-[#333] cursor-pointer" @click="router.push('/trip/new')">Подобрать другую поездку</button>
+        <button v-else-if="status === 'REQUIRES_ATTENTION'" class="tap w-full h-14 rounded-2xl bg-[rgba(0,16,36,.03)] text-[17px] font-medium text-[#333] cursor-pointer" @click="toasts.info('Чат поддержки вне прототипа', 'Заказ уже в очереди оператора — см. «Панель инженера → Оператор»')">Написать в поддержку</button>
+        <button v-else class="tap w-full h-14 rounded-2xl bg-[rgba(0,16,36,.03)] text-[17px] font-medium text-[#333] cursor-pointer disabled:opacity-40" :disabled="busy || status === 'COMPENSATING'" @click="cancel">Отменить заказ</button>
       </div>
     </template>
 
@@ -234,7 +263,7 @@ const working = computed(() => status.value === 'PROCESSING' || status.value ===
         <div class="text-[20px] font-bold text-[#333]">Отель больше недоступен</div>
         <p class="mt-1 text-[15px] leading-5 text-[#333]">«{{ failedHotel?.title?.replace(/\s*★+$/, '') || 'Отель' }}» не подтвердил номер на ваши даты. Подобрали похожий рядом.</p>
         <div class="mt-4 grid grid-cols-2 gap-2">
-          <div class="rounded-2xl bg-[#00102408] p-3 opacity-70">
+          <div class="rounded-2xl bg-[rgba(0,16,36,.03)] p-3 opacity-70">
             <span class="inline-flex rounded-md bg-[#0010240F] px-1.5 text-[12px] text-[#9299A2]">Нет мест</span>
             <div class="mt-1 text-[16px] font-medium text-[#9299A2] line-through decoration-1">{{ failedHotel?.title?.replace(/\s*★+$/, '') }}</div>
             <div class="mt-1 text-[16px] text-[#9299A2] tnum">{{ money(failedHotel?.price) }}</div>
@@ -259,7 +288,12 @@ const working = computed(() => status.value === 'PROCESSING' || status.value ===
 
 <style scoped>
 .row-move, .row-enter-active { transition: all .3s ease; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes spin-once { from { transform: rotate(0); } to { transform: rotate(-360deg); } }
+.spin-once { animation: spin-once .9s .2s cubic-bezier(.3, .7, .3, 1) both; }
+@keyframes tilt { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(180deg); } }
+.tilt { animation: tilt 2.4s ease-in-out infinite; }
 .row-enter-from { opacity: 0; transform: translateY(6px); }
-@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
-.animate-pop { animation: pop .45s cubic-bezier(.2, .8, .2, 1) both; }
+
 </style>

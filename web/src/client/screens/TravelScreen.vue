@@ -1,19 +1,18 @@
 <script setup lang="ts">
-// A3 · Путешествия. Наша фича «Поездка целиком» встроена первой карточкой раздела.
+// A3 · Путешествия — карточки разделов как в веб-версии Т-Банка; наша фича «Поездка целиком» первой.
 import { useRouter } from 'vue-router'
-import { Briefcase, Plane, Hotel, TrainFront, Luggage } from 'lucide-vue-next'
 import Screen from '../ui/Screen.vue'
 import NavBar from '../ui/NavBar.vue'
 import TabBar from '../ui/TabBar.vue'
-import IconCircle from '../ui/IconCircle.vue'
+import TbIcon, { type TbIconName } from '../ui/TbIcon.vue'
 import { useToasts } from '../../stores/toast'
 
 const router = useRouter()
 const toasts = useToasts()
-const sections = [
-  { title: 'Авиабилеты', sub: 'Кэшбэк до 7%', icon: Plane },
-  { title: 'Отели', sub: 'Кэшбэк до 10%', icon: Hotel },
-  { title: 'Поезда', sub: 'Кэшбэк до 5%', icon: TrainFront },
+const sections: { title: string; sub: string; icon: TbIconName }[] = [
+  { title: 'Авиабилеты', sub: 'Кэшбэк до 7%', icon: 'plane' },
+  { title: 'Отели', sub: 'Кэшбэк до 10%', icon: 'hotel' },
+  { title: 'Поезда', sub: 'Кэшбэк до 5%', icon: 'train' },
 ]
 const outside = () => toasts.info('Отдельные разделы уже есть в Т-Банке', 'Наша фича — «Поездка целиком»')
 </script>
@@ -23,35 +22,35 @@ const outside = () => toasts.info('Отдельные разделы уже ес
     <template #nav>
       <NavBar title="Путешествия" back="/city">
         <template #right>
-          <button class="text-[#428BF9] cursor-pointer" aria-label="Мои поездки" @click="router.push('/trips')"><Luggage :size="24" /></button>
+          <button class="tap text-[#428BF9] cursor-pointer" aria-label="Мои поездки" @click="router.push('/trips')"><TbIcon name="invest" :size="24" /></button>
         </template>
       </NavBar>
     </template>
-    <div class="px-4 pt-4 pb-6 space-y-5">
+    <div class="px-4 pt-4 pb-6 space-y-5 stagger">
       <button
-        class="w-full text-left rounded-3xl bg-white p-5 border-2 border-[#FFDD2D] shadow-[0_6px_34px_rgba(255,221,45,.35)] flex items-center gap-3 cursor-pointer active:scale-[.99] transition"
+        class="tap hint relative w-full text-left rounded-3xl bg-white p-5 border-2 border-[#FFDD2D] shadow-[var(--tb-shadow-panel)] flex items-center gap-3 cursor-pointer overflow-hidden"
         @click="router.push('/trip/new')"
       >
-        <div class="flex-1">
+        <div class="flex-1 relative">
           <div class="flex items-center gap-2">
-            <span class="text-[20px] font-bold text-[#333]">Поездка целиком</span>
-            <span class="rounded-full bg-[#FFDD2D] px-2 h-5 inline-flex items-center text-[12px] font-medium text-[#333]">Новое</span>
+            <span class="text-[20px] leading-[23px] font-bold">Поездка целиком</span>
+            <span class="rounded-full bg-[#FFDD2D] px-2 h-5 inline-flex items-center text-[12px] font-medium">Новое</span>
           </div>
-          <div class="mt-1 text-[14px] leading-4 text-[#9299A2]">Перелёт + отель + трансфер одной оплатой</div>
+          <div class="mt-1 text-[14px] leading-4 text-[#9299A2]">Перелёт + отель + трансфер<br>одной оплатой</div>
         </div>
-        <IconCircle :icon="Briefcase" bg="#FFDD2D" color="#333" />
+        <div class="relative size-10 rounded-full bg-[#FFDD2D] grid place-items-center text-[#333]"><TbIcon name="invest" :size="24" /></div>
       </button>
 
       <button
         v-for="s in sections" :key="s.title"
-        class="w-full text-left rounded-3xl bg-white p-5 h-[81px] shadow-[0_6px_34px_rgba(0,0,0,.12)] flex items-center gap-3 cursor-pointer"
+        class="tap w-full text-left rounded-3xl bg-white px-5 h-[81px] shadow-[var(--tb-shadow-panel)] flex items-center gap-3 cursor-pointer"
         @click="outside"
       >
         <div class="flex-1">
-          <div class="text-[20px] font-bold text-[#333]">{{ s.title }}</div>
-          <div class="text-[14px] text-[#9299A2]">{{ s.sub }}</div>
+          <div class="text-[20px] leading-[23px] font-bold">{{ s.title }}</div>
+          <div class="mt-1 text-[14px] leading-4 text-[#9299A2]">{{ s.sub }}</div>
         </div>
-        <IconCircle :icon="s.icon" />
+        <div class="size-10 rounded-full bg-[#428BF9] grid place-items-center text-white"><TbIcon :name="s.icon" :size="24" /></div>
       </button>
     </div>
     <template #bottom><TabBar active="city" /></template>

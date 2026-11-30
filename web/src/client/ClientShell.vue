@@ -2,10 +2,21 @@
 // Оболочка мобильного клиента. На телефоне — во весь экран. На компьютере — в рамке iPhone,
 // а справа короткая подсказка для эксперта и ссылки «под капот» (монитор, журнал заказа).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import './client.css'
 import { Activity, Wrench, ScrollText, Smartphone } from 'lucide-vue-next'
 
 const route = useRoute()
+const router = useRouter()
+
+// Направление анимации: вперёд по пути (въезд справа), назад (уезжает вправо), между табами — растворение
+const DEPTH: Record<string, number> = { home: 0, city: 0, travel: 1, trips: 2, build: 2, cart: 3, trip: 4 }
+const transition = ref('tab')
+const stopGuard = router.beforeEach((to, from) => {
+  const a = DEPTH[String(from.name)] ?? 0, b = DEPTH[String(to.name)] ?? 0
+  transition.value = b > a ? 'fwd' : b < a ? 'back' : 'tab'
+})
+onBeforeUnmount(stopGuard)
 const wide = ref(false)
 const mq = window.matchMedia('(min-width: 900px) and (min-height: 700px)')
 const sync = () => (wide.value = mq.matches)
@@ -22,16 +33,18 @@ const host = location.host
 </script>
 
 <template>
-  <div v-if="!wide" class="h-[100dvh] overflow-hidden relative bg-white">
+  <div v-if="!wide" class="tb h-[100dvh] overflow-hidden relative bg-white">
     <RouterView v-slot="{ Component, route: r }">
-      <component :is="Component" :key="r.path" />
+      <Transition :name="transition">
+        <component :is="Component" :key="r.path" />
+      </Transition>
     </RouterView>
   </div>
 
   <div v-else class="min-h-screen bg-[#ECEEF1] flex items-center justify-center gap-14 px-8 py-6">
     <!-- iPhone 15: 393 × 852 pt -->
     <div class="relative shrink-0 w-[393px] h-[852px] rounded-[56px] bg-black p-[10px] shadow-[0_40px_80px_-20px_rgba(16,24,40,.35)]">
-      <div class="relative h-full w-full overflow-hidden rounded-[46px] bg-white flex flex-col">
+      <div class="tb relative h-full w-full overflow-hidden rounded-[46px] bg-white flex flex-col">
         <div class="h-[50px] shrink-0 flex items-center justify-between px-8 pt-1 text-[15px] font-semibold text-black bg-white z-10">
           <span class="tnum">{{ clock }}</span>
           <div class="absolute left-1/2 -translate-x-1/2 top-[11px] h-[30px] w-[118px] rounded-full bg-black" />
@@ -40,9 +53,9 @@ const host = location.host
             <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4" /><rect x="2" y="2" width="17" height="8" rx="2" /><rect x="23.5" y="4" width="1.5" height="4" rx=".7" opacity=".4" /></svg>
           </span>
         </div>
-        <div class="relative flex-1 min-h-0">
+        <div class="relative flex-1 min-h-0 overflow-hidden">
           <RouterView v-slot="{ Component, route: r }">
-            <Transition name="push">
+            <Transition :name="transition">
               <component :is="Component" :key="r.path" />
             </Transition>
           </RouterView>
@@ -80,9 +93,3 @@ const host = location.host
     </aside>
   </div>
 </template>
-
-<style scoped>
-.push-enter-active { transition: opacity .18s ease, transform .22s cubic-bezier(.2, .8, .2, 1); }
-.push-enter-from { opacity: 0; transform: translateX(24px); }
-.push-leave-active { display: none; }
-</style>

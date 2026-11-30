@@ -1,0 +1,113 @@
+/* Мобильный клиент: шрифт и токены веб-версии Т-Банка (светлая тема) + анимации. */
+@import "@fontsource/roboto/cyrillic-400.css";
+@import "@fontsource/roboto/cyrillic-500.css";
+@import "@fontsource/roboto/cyrillic-700.css";
+@import "@fontsource/roboto/400.css";
+@import "@fontsource/roboto/500.css";
+@import "@fontsource/roboto/700.css";
+
+.tb {
+  --tb-text: #333333;
+  --tb-secondary: #9299A2;
+  --tb-accent: #428BF9;
+  --tb-yellow: #FFDD2D;
+  --tb-neutral-1: rgba(0, 16, 36, 0.03);
+  --tb-neutral-2: rgba(0, 16, 36, 0.06);
+  --tb-shadow-panel: 0 6px 34px rgba(0, 0, 0, .12);
+  --tb-shadow-card: 0 5px 20px rgba(0, 0, 0, .10);
+  font-family: Roboto, -apple-system, "system-ui", "Segoe UI", "Helvetica Neue", sans-serif;
+  color: var(--tb-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Нажатие: лёгкое «проседание», как у нативных кнопок */
+.tap { transition: transform .16s cubic-bezier(.3, .7, .4, 1), filter .16s, box-shadow .2s; }
+.tap:active { transform: scale(.965); filter: brightness(.97); }
+
+/* Появление блоков экрана по очереди */
+@keyframes tb-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+.stagger > * { animation: tb-rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+.stagger > *:nth-child(1) { animation-delay: .02s; }
+.stagger > *:nth-child(2) { animation-delay: .06s; }
+.stagger > *:nth-child(3) { animation-delay: .10s; }
+.stagger > *:nth-child(4) { animation-delay: .14s; }
+.stagger > *:nth-child(5) { animation-delay: .18s; }
+.stagger > *:nth-child(6) { animation-delay: .22s; }
+.stagger > *:nth-child(7) { animation-delay: .26s; }
+.stagger > *:nth-child(8) { animation-delay: .30s; }
+.stagger > *:nth-child(n+9) { animation-delay: .34s; }
+
+/* Подсказка пути: мягкая жёлтая пульсация вокруг следующего шага */
+@keyframes tb-hint { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 221, 45, .65); } 60% { box-shadow: 0 0 0 10px rgba(255, 221, 45, 0); } }
+.hint { animation: tb-hint 1.8s ease-in-out infinite; }
+@keyframes tb-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+.nudge { animation: tb-nudge 1.2s ease-in-out infinite; }
+
+/* Плавающая 3D-картинка */
+@keyframes tb-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(-2deg); } }
+.float { animation: tb-float 3.6s ease-in-out infinite; }
+
+/* Блик по карточке, пока идёт работа */
+@keyframes tb-sheen { from { background-position: -150% 0; } to { background-position: 250% 0; } }
+.sheen {
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 221, 45, .18) 50%, transparent 70%);
+  background-size: 60% 100%;
+  background-repeat: no-repeat;
+  animation: tb-sheen 1.6s linear infinite;
+}
+
+/* Скелетон */
+@keyframes tb-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skel { background: linear-gradient(90deg, #F1F2F4 25%, #F8F9FA 50%, #F1F2F4 75%); background-size: 200% 100%; animation: tb-shimmer 1.4s linear infinite; }
+
+/* Фирменный жёлтый спиннер-дуга, как в загрузке Т-Банка */
+@keyframes tb-spin { to { transform: rotate(360deg); } }
+.tb-spinner { animation: tb-spin .9s linear infinite; }
+
+/* Галочка рисуется штрихом */
+@keyframes tb-draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+.draw { stroke-dasharray: 30; animation: tb-draw .45s .15s cubic-bezier(.65, 0, .35, 1) both; }
+
+/* «Поп» иконки статуса */
+@keyframes tb-pop { 0% { transform: scale(.3); opacity: 0; } 65% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+.pop { animation: tb-pop .5s cubic-bezier(.2, .8, .2, 1) both; }
+
+/* Расходящиеся кольца вокруг итоговой иконки */
+@keyframes tb-ring { from { transform: scale(.8); opacity: .6; } to { transform: scale(2.1); opacity: 0; } }
+.ring { animation: tb-ring 1.6s cubic-bezier(.2, .8, .2, 1) infinite; }
+.ring.r2 { animation-delay: .5s; }
+
+/* Конфетти для успешного заказа */
+@keyframes tb-confetti {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; }
+}
+.confetti { animation: tb-confetti 1.3s cubic-bezier(.15, .7, .3, 1) both; }
+
+/* Строка, которая сейчас в работе */
+@keyframes tb-breathe { 0%, 100% { background-color: rgba(255, 221, 45, .0); } 50% { background-color: rgba(255, 221, 45, .12); } }
+.breathe { animation: tb-breathe 1.8s ease-in-out infinite; }
+@keyframes tb-warn { 0%, 100% { background-color: rgba(250, 168, 5, .04); } 50% { background-color: rgba(250, 168, 5, .14); } }
+.warn-breathe { animation: tb-warn 1.4s ease-in-out infinite; }
+
+/* Переходы между экранами: вперёд — новый экран въезжает справа, предыдущий уходит с параллаксом */
+.fwd-enter-active, .fwd-leave-active, .back-enter-active, .back-leave-active, .tab-enter-active, .tab-leave-active {
+  position: absolute; inset: 0;
+  transition: transform .38s cubic-bezier(.2, .8, .2, 1), opacity .38s cubic-bezier(.2, .8, .2, 1);
+}
+.fwd-enter-active { z-index: 2; box-shadow: -12px 0 32px rgba(0, 0, 0, .08); }
+.fwd-enter-from { transform: translateX(100%); }
+.fwd-leave-to { transform: translateX(-28%); opacity: .6; }
+.back-leave-active { z-index: 2; box-shadow: -12px 0 32px rgba(0, 0, 0, .08); }
+.back-enter-from { transform: translateX(-28%); opacity: .6; }
+.back-leave-to { transform: translateX(100%); }
+.tab-enter-from { opacity: 0; transform: scale(.985); }
+.tab-leave-to { opacity: 0; }
+
+/* Иконка таба «подпрыгивает» при выборе */
+@keyframes tb-bounce { 0% { transform: scale(1); } 40% { transform: scale(.82); } 75% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.bounce { animation: tb-bounce .45s cubic-bezier(.3, .7, .4, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger > *, .hint, .nudge, .float, .sheen, .ring, .confetti, .breathe, .warn-breathe { animation: none !important; }
+}
